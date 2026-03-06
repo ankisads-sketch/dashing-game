@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Dash</title>
+    <style>
+        :root {
+            --bg-color: #0a0a12;
+            --primary-color: #00ffff;
+            --secondary-color: #ff00ff;
+            --text-color: #ffffff;
+            --btn-bg: rgba(255, 255, 255, 0.1);
+            --btn-active: rgba(0, 255, 255, 0.4);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none; /* Prevent browser handling of gestures */
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #top-bar {
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        #score-display {
+            color: var(--text-color);
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 10px var(--primary-color);
+        }
+
+        #dash-cooldown {
+            width: 100px;
+            height: 10px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        #dash-bar {
+            height: 100%;
+            width: 100%;
+            background: var(--primary-color);
+            transition: width 0.1s;
+        }
+
+        /* Mobile Controls */
+        #controls-container {
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: auto;
+            margin-bottom: 20px;
+        }
+
+        .control-group {
+            display: flex;
+            gap: 15px;
+        }
+
+        .btn {
+            width: 70px;
+            height: 70px;
+            background: var(--btn-bg);
+            border: 2px solid rgba(255,255,255,0.2);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: rgba(255,255,255,0.7);
+            font-size: 24px;
+            backdrop-filter: blur(5px);
+            transition: background 0.1s, transform 0.1s;
+        }
+
+        .btn:active {
+            background: var(--btn-active);
+            transform: scale(0.95);
+            border-color: var(--primary-color);
+            color: white;
+        }
+
+        .btn.jump-btn { background: rgba(255, 0, 255, 0.1); }
+        .btn.jump-btn:active { background: rgba(255, 0, 255, 0.4); border-color: var(--secondary-color); }
+
+        /* Game Over Screen */
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid var(--secondary-color);
+            text-align: center;
+            pointer-events: auto;
+            display: none;
+            box-shadow: 0 0 30px rgba(255, 0, 255, 0.3);
+            z-index: 10;
+        }
+
+        #game-over h1 { margin: 0 0 20px 0; color: var(--secondary-color); font-size: 36px; text-shadow: 0 0 10px var(--secondary-color); }
+        #game-over p { color: white; font-size: 20px; margin-bottom: 30px; }
+        
+        #ai-commentary {
+            font-style: italic;
+            color: var(--primary-color);
+            margin-bottom: 20px;
+            font-size: 16px;
+            min-height: 48px;
+        }
+
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            align-items: center;
+        }
+
+        #restart-btn {
+            background: var(--primary-color);
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 0 15px var(--primary-color);
+        }
+
+        #restart-btn:active { transform: scale(0.95); }
+
+        #ai-theme-btn {
+            background: transparent;
+            color: var(--primary-color);
+            border: 2px solid var(--primary-color);
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        #ai-theme-btn:active { transform: scale(0.95); background: rgba(0, 255, 255, 0.1); }
+        #ai-theme-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        #theme-name {
+            color: var(--secondary-color);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 5px var(--secondary-color);
+            text-align: center;
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        /* Desktop Hint */
+        #desktop-hint {
+            position: absolute;
+            bottom: 120px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255,255,255,0.3);
+            pointer-events: none;
+        }
+
+        @media (min-width: 768px) {
+            .btn { width: 80px; height: 80px; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div id="theme-name">Theme: Classic Neon</div>
+        <div id="top-bar">
+            <div>
+                <div id="score-display">Distance: 0m</div>
+                <div style="color: rgba(255,255,255,0.5); font-size: 14px; margin-top: 5px;">Best: <span id="high-score">0</span>m</div>
+            </div>
+            <div>
+                <div style="color: white; font-size: 14px; text-align: right;">Dash</div>
+                <div id="dash-cooldown"><div id="dash-bar"></div></div>
+            </div>
+        </div>
+
+        <div id="desktop-hint">Keyboard: WASD / Arrows to Move & Jump. SHIFT to Dash.</div>
+
+        <div id="controls-container">
+            <div class="control-group">
+                <div class="btn" id="btn-left">◀</div>
+                <div class="btn" id="btn-right">▶</div>
+            </div>
+            <div class="control-group">
+                <div class="btn" id="btn-dash">⚡</div>
+                <div class="btn jump-btn" id="btn-jump">▲</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over">
+        <h1>SYSTEM FAILURE</h1>
+        <p>Distance Traveled: <span id="final-score">0</span>m</p>
+        <div id="ai-commentary">✨ Analyzing your demise...</div>
+        <div class="action-buttons">
+            <button id="restart-btn">Reboot System</button>
+            <button id="ai-theme-btn">✨ Generate AI Theme</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Core Game Engine & Logic
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI Elements
+        const scoreDisplay = document.getElementById('score-display');
+        const highScoreDisplay = document.getElementById('high-score');
+        const dashBar = document.getElementById('dash-bar');
+        const gameOverScreen = document.getElementById('game-over');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const restartBtn = document.getElementById('restart-btn');
+        const desktopHint = document.getElementById('desktop-hint');
+        const aiThemeBtn = document.getElementById('ai-theme-btn');
+        const aiCommentary = document.getElementById('ai-commentary');
+
+        // Game Constants
+        const GRAVITY = 0.6;
+        const TERMINAL_VELOCITY = 15;
+        const MOVE_ACCEL = 1.2;
+        const FRICTION = 0.8;
+        const MAX_SPEED = 8;
+        const JUMP_FORCE = 12;
+        const DASH_SPEED = 24;
+        const DASH_DURATION = 12; // frames
+        const DASH_COOLDOWN = 60; // frames
+        const COYOTE_TIME = 8; // frames
+        const JUMP_BUFFER = 8; // frames
+
+        // Gemini API & Theme State
+        const apiKey = "";
+        let currentTheme = {
+            bg: '#0a0a12',
+            primary: '#00ffff',
+            secondary: '#ff00ff',
+            platform: '#1a1a2e',
+            name: 'Classic Neon'
+        };
+
+        // Game State
+        let width, height;
+        let lastTime = 0;
+        let animationFrameId;
+        let isGameOver = false;
+        let camera = { x: 0, y: 0 };
+        let score = 0;
+        let highScore = localStorage.getItem('neonDashHighScore') || 0;
+        highScoreDisplay.innerText = highScore;
+
+        // Input State
+        const keys = {
+            left: false, right: false, up: false, dash: false
+        };
+        let jumpBufferTimer = 0;
+
+        // Hide desktop hint if touch is used
+        window.addEventListener('touchstart', () => {
+            desktopHint.style.display = 'none';
+        }, { once: true });
+
+        // Entities
+        let player = {};
+        let platforms = [];
+        let particles = [];
+        let trails = []; // For dash effect
+
+        // Gemini API Handler
+        async function callGemini(prompt, isJson = false) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: { parts: [{ text: "You are an AI assistant integrated into a cyberpunk parkour game." }] }
+            };
+            if (isJson) {
+                payload.generationConfig = {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            bg: { type: "STRING" },
+                            primary: { type: "STRING" },
+                            secondary: { type: "STRING" },
+                            platform: { type: "STRING" },
+                            name: { type: "STRING" }
+                        }
+                    }
+                };
+            }
+            
+            const delays = [1000, 2000, 4000, 8000, 16000];
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error?.message || "API Error");
+                    return data.candidates[0].content.parts[0].text;
+                } catch (err) {
+                    if (i === 4) throw err;
+                    await new Promise(r => setTimeout(r, delays[i]));
+                }
+            }
+        }
+
+        async function generateAICommentary(finalScore) {
+            if (!apiKey) {
+                aiCommentary.innerText = "✨ Add API Key to unlock AI commentary.";
+                return;
+            }
+            try {
+                const prompt = `The player just died in a cyberpunk parkour game. They ran ${finalScore} meters. Keep it to one short punchy sentence (max 15 words). Be snarky if the score is low, impressed if high.`;
+                const text = await callGemini(prompt);
+                aiCommentary.innerText = `✨ AI: "${text.trim()}"`;
+            } catch (e) {
+                aiCommentary.innerText = "✨ AI communications offline.";
+            }
+        }
+
+        async function generateAITheme() {
+            if (!apiKey) {
+                alert("Please add your Gemini API Key in the code to generate themes!");
+                return;
+            }
+            aiThemeBtn.disabled = true;
+            aiThemeBtn.innerText = "✨ Generating...";
+            try {
+                const prompt = `Generate a cool, cohesive color palette for a 2D sci-fi game. Respond with ONLY valid JSON. bg (very dark hex), primary (bright neon hex), secondary (contrasting neon hex), platform (dark grayish hex), name (cool 2-3 word name for this theme).`;
+                const text = await callGemini(prompt, true);
+                const themeData = JSON.parse(text);
+                applyTheme(themeData);
+                aiThemeBtn.innerText = "✨ Theme Applied!";
+                setTimeout(() => {
+                    aiThemeBtn.innerText = "✨ Generate AI Theme";
+                    aiThemeBtn.disabled = false;
+                }, 2000);
+            } catch (e) {
+                console.error(e);
+                aiThemeBtn.innerText = "✨ Theme Error";
+                setTimeout(() => {
+                    aiThemeBtn.innerText = "✨ Generate AI Theme";
+                    aiThemeBtn.disabled = false;
+                }, 2000);
+            }
+        }
+
+        function applyTheme(theme) {
+            currentTheme = theme;
+            document.documentElement.style.setProperty('--bg-color', theme.bg);
+            document.documentElement.style.setProperty('--primary-color', theme.primary);
+            document.documentElement.style.setProperty('--secondary-color', theme.secondary);
+            document.getElementById('theme-name').innerText = `Theme: ${theme.name}`;
+            player.color = theme.primary;
+        }
+
+        aiThemeBtn.addEventListener('click', generateAITheme);
+
+        function initGame() {
+            resize();
+            isGameOver = false;
+            gameOverScreen.style.display = 'none';
+            score = 0;
+            camera = { x: 0, y: 0 };
+            platforms = [];
+            particles = [];
+            trails = [];
+
+            // Reset Player
+            player = {
+                x: 100,
+                y: height / 2,
+                width: 30,
+                height: 30,
+                vx: 0,
+                vy: 0,
+                onGround: false,
+                coyoteTimer: 0,
+                isDashing: false,
+                dashTimer: 0,
+                dashCooldownTimer: 0,
+                facingRight: true,
+                color: currentTheme.primary
+            };
+
+            // Initial Platforms
+            platforms.push({ x: 50, y: height - 150, w: 600, h: 40 });
+            platforms.push({ x: 750, y: height - 200, w: 300, h: 40 });
+
+            lastTime = performance.now();
+            update();
+        }
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+
+        // --- Input Handling ---
+        function handleKey(e, isDown) {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = isDown;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = isDown;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') {
+                keys.up = isDown;
+                if (isDown) jumpBufferTimer = JUMP_BUFFER;
+            }
+            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.dash = isDown;
+        }
+        window.addEventListener('keydown', (e) => handleKey(e, true));
+        window.addEventListener('keyup', (e) => handleKey(e, false));
+
+        // Touch Controls Mapping
+        function bindTouch(id, action) {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                keys[action] = true;
+                if (action === 'up') jumpBufferTimer = JUMP_BUFFER;
+            });
+            el.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                keys[action] = false;
+            });
+            // Handle finger sliding off
+            el.addEventListener('touchcancel', (e) => {
+                keys[action] = false;
+            });
+        }
+        bindTouch('btn-left', 'left');
+        bindTouch('btn-right', 'right');
+        bindTouch('btn-jump', 'up');
+        bindTouch('btn-dash', 'dash');
+
+        restartBtn.addEventListener('click', () => {
+            cancelAnimationFrame(animationFrameId);
+            initGame();
+        });
+
+        // --- World Generation ---
+        function generatePlatforms() {
+            // Find the furthest platform
+            let maxPlatformX = 0;
+            for (let p of platforms) {
+                if (p.x + p.w > maxPlatformX) {
+                    maxPlatformX = p.x + p.w;
+                }
+            }
+
+            // If we are getting close to the edge of generated platforms, create more
+            if (maxPlatformX < camera.x + width * 2) {
+                let lastP = platforms[platforms.length - 1];
+                
+                // Gap size based on player speed potential
+                let gapX = 50 + Math.random() * 250; 
+                let gapY = (Math.random() - 0.5) * 200; // Elevation change
+                
+                let nextY = lastP.y + gapY;
+                // Keep within reasonable screen bounds relative to bottom
+                if (nextY > height - 100) nextY = height - 100;
+                if (nextY < 200) nextY = 200;
+
+                let nextW = 100 + Math.random() * 300;
+
+                platforms.push({
+                    x: maxPlatformX + gapX,
+                    y: nextY,
+                    w: nextW,
+                    h: 40 + Math.random() * 60
+                });
+            }
+
+            // Cleanup old platforms
+            platforms = platforms.filter(p => p.x + p.w > camera.x - 500);
+        }
+
+        // --- Physics & Logic ---
+        function updatePlayer() {
+            if (isGameOver) return;
+
+            // Timers
+            if (player.coyoteTimer > 0) player.coyoteTimer--;
+            if (jumpBufferTimer > 0) jumpBufferTimer--;
+            if (player.dashCooldownTimer > 0) player.dashCooldownTimer--;
+
+            // Determine Facing
+            if (keys.right) player.facingRight = true;
+            if (keys.left) player.facingRight = false;
+
+            // Dash Logic
+            if (keys.dash && player.dashCooldownTimer <= 0 && !player.isDashing) {
+                player.isDashing = true;
+                player.dashTimer = DASH_DURATION;
+                player.dashCooldownTimer = DASH_COOLDOWN;
+                
+                // Dash velocity based on input or facing direction
+                let dir = 0;
+                if (keys.right) dir = 1;
+                else if (keys.left) dir = -1;
+                else dir = player.facingRight ? 1 : -1;
+
+                player.vx = DASH_SPEED * dir;
+                player.vy = 0; // Freeze vertical movement during dash start
+                createBurstParticles(player.x + player.width/2, player.y + player.height/2, currentTheme.primary, 10);
+            }
+
+            if (player.isDashing) {
+                player.dashTimer--;
+                player.vy = 0; // Ignore gravity while dashing
+                
+                // Trail effect
+                if (player.dashTimer % 2 === 0) {
+                    trails.push({
+                        x: player.x, y: player.y, w: player.width, h: player.height,
+                        alpha: 0.8, color: currentTheme.primary
+                    });
+                }
+
+                if (player.dashTimer <= 0) {
+                    player.isDashing = false;
+                    player.vx *= 0.5; // Lose some momentum after dash
+                }
+            } else {
+                // Horizontal Movement (Normal)
+                if (keys.left) {
+                    player.vx -= MOVE_ACCEL;
+                } else if (keys.right) {
+                    player.vx += MOVE_ACCEL;
+                } else {
+                    player.vx *= FRICTION; // Ground friction
+                }
+                
+                // Clamp horizontal speed
+                if (Math.abs(player.vx) > MAX_SPEED) {
+                    player.vx = Math.sign(player.vx) * MAX_SPEED;
+                }
+
+                // Gravity
+                player.vy += GRAVITY;
+                if (player.vy > TERMINAL_VELOCITY) player.vy = TERMINAL_VELOCITY;
+            }
+
+            // Jump Logic (using buffer and coyote time)
+            if (jumpBufferTimer > 0 && player.coyoteTimer > 0 && !player.isDashing) {
+                player.vy = -JUMP_FORCE;
+                jumpBufferTimer = 0;
+                player.coyoteTimer = 0;
+                player.onGround = false;
+                createBurstParticles(player.x + player.width/2, player.y + player.height, '#ffffff', 5);
+            }
+
+            // Variable jump height (release jump early to short hop)
+            if (!keys.up && player.vy < 0 && !player.isDashing) {
+                player.vy *= 0.6; 
+            }
+
+            // --- Collision Detection (X Axis) ---
+            player.x += player.vx;
+            for (let p of platforms) {
+                if (rectIntersect(player, p)) {
+                    if (player.vx > 0) { // Moving right
+                        player.x = p.x - player.width;
+                        player.vx = 0;
+                    } else if (player.vx < 0) { // Moving left
+                        player.x = p.x + p.w;
+                        player.vx = 0;
+                    }
+                }
+            }
+
+            // --- Collision Detection (Y Axis) ---
+            player.y += player.vy;
+            player.onGround = false;
+            
+            for (let p of platforms) {
+                if (rectIntersect(player, p)) {
+                    if (player.vy > 0) { // Falling down
+                        player.y = p.y - player.height;
+                        player.vy = 0;
+                        player.onGround = true;
+                        player.coyoteTimer = COYOTE_TIME;
+                    } else if (player.vy < 0) { // Hitting head
+                        player.y = p.y + p.h;
+                        player.vy = 0;
+                    }
+                }
+            }
+
+            // Death Condition (Falling off screen)
+            if (player.y > height + 200) {
+                triggerGameOver();
+            }
+
+            // Update UI
+            updateUI();
+        }
+
+        function rectIntersect(r1, r2) {
+            return r1.x < r2.x + r2.w &&
+                   r1.x + r1.width > r2.x &&
+                   r1.y < r2.y + r2.h &&
+                   r1.y + r1.height > r2.y;
+        }
+
+        function updateUI() {
+            // Score
+            let currentDistance = Math.floor(player.x / 100);
+            if (currentDistance > score) score = currentDistance;
+            scoreDisplay.innerText = `Distance: ${score}m`;
+
+            // Dash Bar
+            let dashPercent = 100;
+            if (player.dashCooldownTimer > 0) {
+                dashPercent = 100 - (player.dashCooldownTimer / DASH_COOLDOWN) * 100;
+                dashBar.style.background = '#888';
+            } else {
+                dashBar.style.background = 'var(--primary-color)';
+            }
+            dashBar.style.width = `${dashPercent}%`;
+        }
+
+        function triggerGameOver() {
+            isGameOver = true;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('neonDashHighScore', highScore);
+                highScoreDisplay.innerText = highScore;
+            }
+            finalScoreDisplay.innerText = score;
+            
+            aiCommentary.innerText = "✨ Analyzing your demise...";
+            generateAICommentary(score);
+            
+            gameOverScreen.style.display = 'block';
+            
+            // Screen shake / visual effect
+            createBurstParticles(player.x + player.width/2, player.y + player.height/2, '#ff0000', 30);
+        }
+
+        function updateCamera() {
+            // Camera follows player X, fixed Y (or slowly interpolating Y)
+            let targetX = player.x - width * 0.3; // Keep player 30% from left edge
+            camera.x += (targetX - camera.x) * 0.1; // Smooth follow
+            
+            // Simple Y follow if player goes very high or low
+            let targetY = player.y - height * 0.5;
+            camera.y += (targetY - camera.y) * 0.05;
+            
+            // Limit camera dropping too far below baseline
+            if (camera.y > 200) camera.y = 200; 
+        }
+
+        // --- Visual Effects ---
+        function createBurstParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                let angle = Math.random() * Math.PI * 2;
+                let speed = Math.random() * 5 + 2;
+                particles.push({
+                    x: x, y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 1,
+                    decay: 0.02 + Math.random() * 0.03,
+                    color: color,
+                    size: Math.random() * 4 + 2
+                });
+            }
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            for (let i = trails.length - 1; i >= 0; i--) {
+                let t = trails[i];
+                t.alpha -= 0.05;
+                if (t.alpha <= 0) trails.splice(i, 1);
+            }
+        }
+
+        // --- Render ---
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+            ctx.lineWidth = 1;
+            const gridSize = 100;
+            const offsetX = -(camera.x % gridSize);
+            const offsetY = -(camera.y % gridSize);
+
+            ctx.beginPath();
+            for (let x = offsetX; x < width; x += gridSize) {
+                ctx.moveTo(x, 0); ctx.lineTo(x, height);
+            }
+            for (let y = offsetY; y < height; y += gridSize) {
+                ctx.moveTo(0, y); ctx.lineTo(width, y);
+            }
+            ctx.stroke();
+        }
+
+        function draw() {
+            // Clear Screen
+            ctx.fillStyle = '#0a0a12';
+            ctx.fillRect(0, 0, width, height);
+
+            drawGrid();
+
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+
+            // Draw Platforms
+            for (let p of platforms) {
+                // Main body
+                ctx.fillStyle = currentTheme.platform;
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+                
+                // Neon Top border
+                ctx.fillStyle = currentTheme.secondary;
+                ctx.shadowColor = currentTheme.secondary;
+                ctx.shadowBlur = 10;
+                ctx.fillRect(p.x, p.y, p.w, 4);
+                ctx.shadowBlur = 0; // reset
+            }
+
+            // Draw Trails
+            for (let t of trails) {
+                ctx.fillStyle = t.color;
+                ctx.globalAlpha = t.alpha;
+                ctx.fillRect(t.x, t.y, t.w, t.h);
+            }
+            ctx.globalAlpha = 1.0;
+
+            // Draw Particles
+            for (let p of particles) {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+
+            // Draw Player
+            if (!isGameOver) {
+                ctx.fillStyle = player.isDashing ? '#ffffff' : player.color;
+                ctx.shadowColor = player.color;
+                ctx.shadowBlur = 15;
+                ctx.fillRect(player.x, player.y, player.width, player.height);
+                
+                // Eyes/Visor to show direction
+                ctx.fillStyle = '#000';
+                ctx.shadowBlur = 0;
+                let eyeOffsetX = player.facingRight ? 18 : 4;
+                ctx.fillRect(player.x + eyeOffsetX, player.y + 6, 8, 6);
+            }
+
+            ctx.restore();
+        }
+
+        // --- Main Loop ---
+        function update(timestamp) {
+            // const dt = timestamp - lastTime;
+            // lastTime = timestamp;
+
+            updatePlayer();
+            updateCamera();
+            generatePlatforms();
+            updateParticles();
+            
+            draw();
+
+            animationFrameId = requestAnimationFrame(update);
+        }
+
+        // Start Game
+        initGame();
+
+    </script>
+</body>
+</html>
